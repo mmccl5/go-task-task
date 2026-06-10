@@ -3,12 +3,16 @@ package task
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 type Runner struct {
-	mu    sync.RWMutex
-	tasks []*Task
+	mu              sync.RWMutex
+	tasks           []*Task
+	activeCount     int64 // Use atomic operations for this counter
+	completedCount  int64 // Use atomic operations for this counter
+	failedCount     int64 // Use atomic operations for this counter
 }
 
 func NewRunner() *Runner {
@@ -21,6 +25,26 @@ func (r *Runner) AddTask(t *Task) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.tasks = append(r.tasks, t)
+}
+
+func (r *Runner) GetActiveCount() int64 {
+	return atomic.LoadInt64(&r.activeCount)
+}
+
+func (r *Runner) GetCompletedCount() int64 {
+	return atomic.LoadInt64(&r.completedCount)
+}
+
+func (r *Runner) GetFailedCount() int64 {
+	return atomic.LoadInt64(&r.failedCount)
+}
+
+func (r *Runner) GetTasks() []*Task {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	tasks := make([]*Task, len(r.tasks))
+	copy(tasks, r.tasks)
+	return tasks
 }
 
 func (r *Runner) Run(ctx context.Context) {
@@ -36,34 +60,40 @@ func (r *Runner) Run(ctx context.Context) {
 			defer wg.Done()
 
 			if ctx.Err() != nil {
-				task.mu.Lock()
-				task.State = StateFailed
-				task.Err = ctx.Err()
-				task.History = append(task.History, StateFailed)
-				task.mu.Unlock()
+				task.SetStateFailed(ctx.Err())
+				atomic.AddInt64(&r.failedCount, 1)
 				return
 			}
 
-			task.mu.Lock()
-			task.State = StateRunning
-			task.StartedAt = time.Now()
-			task.History = append(task.History, StateRunning)
-			task.mu.Unlock()
+			// Increment active counter
+			atomic.AddInt64(&r.activeCount, 1)
+			defer atomic.AddInt64(&r.activeCount, -1)
+
+			// Atomically update state to running and set start time
+			task.SetStateRunning()
 
 			err := task.Action(ctx)
 
-			task.mu.Lock()
-			task.FinishedAt = time.Now()
+			// Atomically update final state and finish time
 			if err != nil {
-				task.State = StateFailed
-				task.Err = err
-				task.History = append(task.History, StateFailed)
+				task.SetStateFailed(err)
+				atomic.AddInt64(&r.failedCount, 1)
 			} else {
-				task.State = StateCompleted
-				task.History = append(task.History, StateCompleted)
+				task.SetStateCompleted()
+				atomic.AddInt64(&r.completedCount, 1)
 			}
-			task.mu.Unlock()
 		}(t)
 	}
 	wg.Wait()
+}
+
+func (r *Runner) RunWithTimeout(ctx context.Context, timeout time.Duration) error {
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	
+	r.Run(ctx)
+	return ctx.Err()
 }
