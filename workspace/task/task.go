@@ -50,6 +50,31 @@ func (t *Task) SetState(state State) {
 	t.History = append(t.History, state)
 }
 
+func (t *Task) SetStateRunning() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.State = StateRunning
+	t.StartedAt = time.Now()
+	t.History = append(t.History, StateRunning)
+}
+
+func (t *Task) SetStateCompleted() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.State = StateCompleted
+	t.FinishedAt = time.Now()
+	t.History = append(t.History, StateCompleted)
+}
+
+func (t *Task) SetStateFailed(err error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.State = StateFailed
+	t.Err = err
+	t.FinishedAt = time.Now()
+	t.History = append(t.History, StateFailed)
+}
+
 func (t *Task) GetErr() error {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
