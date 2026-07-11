@@ -51,6 +51,9 @@ func (r *Runner) Run(ctx context.Context) {
 			task.mu.Unlock()
 
 			err := task.Action(ctx)
+			if err == nil && ctx.Err() != nil {
+				err = ctx.Err()
+			}
 
 			task.mu.Lock()
 			task.FinishedAt = time.Now()
