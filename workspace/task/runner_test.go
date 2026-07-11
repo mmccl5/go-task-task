@@ -99,3 +99,23 @@ func TestRunner_Run_Cancel(t *testing.T) {
 		t.Errorf("expected t1 error to be context.Canceled, got %v", err)
 	}
 }
+
+func TestRunner_Run_CancelDuringAction(t *testing.T) {
+	runner := NewRunner()
+	ctx, cancel := context.WithCancel(context.Background())
+
+	task := NewTask("cancel-during-action", func(ctx context.Context) error {
+		cancel()
+		return nil
+	})
+
+	runner.AddTask(task)
+	runner.Run(ctx)
+
+	if state := task.GetState(); state != StateFailed {
+		t.Errorf("expected task to fail after context cancellation, got %s", state)
+	}
+	if err := task.GetErr(); err != context.Canceled {
+		t.Errorf("expected task error to be context.Canceled, got %v", err)
+	}
+}
