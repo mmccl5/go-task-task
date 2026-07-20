@@ -26,11 +26,11 @@ func TestRunner_Run(t *testing.T) {
 
 	runner.Run(context.Background())
 
-	if t1.State != StateCompleted {
-		t.Errorf("expected t1 to be Completed, got %s", t1.State)
+	if t1.GetState() != StateCompleted {
+		t.Errorf("expected t1 to be Completed, got %s", t1.GetState())
 	}
-	if t2.State != StateFailed {
-		t.Errorf("expected t2 to be Failed, got %s", t2.State)
+	if t2.GetState() != StateFailed {
+		t.Errorf("expected t2 to be Failed, got %s", t2.GetState())
 	}
 }
 
@@ -97,5 +97,52 @@ func TestRunner_Run_Cancel(t *testing.T) {
 	}
 	if err := t1.GetErr(); err != context.Canceled {
 		t.Errorf("expected t1 error to be context.Canceled, got %v", err)
+	}
+}
+
+func TestRunner_Run_StressWithCancel(t *testing.T) {
+	runner := NewRunner()
+	ctx, cancel := context.WithCancel(context.Background())
+	numTasks := 100
+
+	var tasks []*Task
+	for i := 0; i < numTasks; i++ {
+		task := NewTask(fmt.Sprintf("%d", i), func(ctx context.Context) error {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(20 * time.Millisecond):
+				return nil
+			}
+		})
+		runner.AddTask(task)
+		tasks = append(tasks, task)
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for _, task := range tasks {
+			task.SetMetadata("key", "value")
+			_ = task.GetMetadata("key")
+			_ = task.GetState()
+			_ = task.GetHistory()
+		}
+	}()
+
+	go func() {
+		time.Sleep(10 * time.Millisecond)
+		cancel()
+	}()
+
+	runner.Run(ctx)
+	wg.Wait()
+
+	for _, task := range tasks {
+		state := task.GetState()
+		if state != StateCompleted && state != StateFailed {
+			t.Errorf("task %s has invalid state %s", task.ID, state)
+		}
 	}
 }

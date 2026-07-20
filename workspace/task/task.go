@@ -89,8 +89,20 @@ func (t *Task) GetStartedAt() time.Time {
 	return t.StartedAt
 }
 
+func (t *Task) SetStartedAt(tm time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.StartedAt = tm
+}
+
 func (t *Task) GetFinishedAt() time.Time {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	return t.FinishedAt
+}
+
+func (t *Task) SetFinishedAt(tm time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.FinishedAt = tm
 }
