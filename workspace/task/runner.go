@@ -36,33 +36,19 @@ func (r *Runner) Run(ctx context.Context) {
 			defer wg.Done()
 
 			if ctx.Err() != nil {
-				task.mu.Lock()
-				task.State = StateFailed
-				task.Err = ctx.Err()
-				task.History = append(task.History, StateFailed)
-				task.mu.Unlock()
+				task.MarkFailed(ctx.Err(), time.Now())
 				return
 			}
 
-			task.mu.Lock()
-			task.State = StateRunning
-			task.StartedAt = time.Now()
-			task.History = append(task.History, StateRunning)
-			task.mu.Unlock()
+			task.MarkRunning(time.Now())
 
 			err := task.Action(ctx)
 
-			task.mu.Lock()
-			task.FinishedAt = time.Now()
 			if err != nil {
-				task.State = StateFailed
-				task.Err = err
-				task.History = append(task.History, StateFailed)
+				task.MarkFailed(err, time.Now())
 			} else {
-				task.State = StateCompleted
-				task.History = append(task.History, StateCompleted)
+				task.MarkCompleted(time.Now())
 			}
-			task.mu.Unlock()
 		}(t)
 	}
 	wg.Wait()

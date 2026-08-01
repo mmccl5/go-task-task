@@ -21,7 +21,7 @@ type Task struct {
 	State      State
 	Action     func(ctx context.Context) error
 	Err        error
-	Metadata   map[string]interface{ }
+	Metadata   map[string]interface{}
 	History    []State
 	StartedAt  time.Time
 	FinishedAt time.Time
@@ -48,6 +48,31 @@ func (t *Task) SetState(state State) {
 	defer t.mu.Unlock()
 	t.State = state
 	t.History = append(t.History, state)
+}
+
+func (t *Task) MarkRunning(startedAt time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.State = StateRunning
+	t.StartedAt = startedAt
+	t.History = append(t.History, StateRunning)
+}
+
+func (t *Task) MarkFailed(err error, finishedAt time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.State = StateFailed
+	t.Err = err
+	t.FinishedAt = finishedAt
+	t.History = append(t.History, StateFailed)
+}
+
+func (t *Task) MarkCompleted(finishedAt time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.State = StateCompleted
+	t.FinishedAt = finishedAt
+	t.History = append(t.History, StateCompleted)
 }
 
 func (t *Task) GetErr() error {
