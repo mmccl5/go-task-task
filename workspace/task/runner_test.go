@@ -26,11 +26,11 @@ func TestRunner_Run(t *testing.T) {
 
 	runner.Run(context.Background())
 
-	if t1.State != StateCompleted {
-		t.Errorf("expected t1 to be Completed, got %s", t1.State)
+	if state := t1.GetState(); state != StateCompleted {
+		t.Errorf("expected t1 to be Completed, got %s", state)
 	}
-	if t2.State != StateFailed {
-		t.Errorf("expected t2 to be Failed, got %s", t2.State)
+	if state := t2.GetState(); state != StateFailed {
+		t.Errorf("expected t2 to be Failed, got %s", state)
 	}
 }
 
